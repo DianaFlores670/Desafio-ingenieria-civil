@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Resolutor 3x3 — Jacobi, Gauss‑Seidel y LU</title>
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/numeric/1.2.6/numeric.min.js"></script>
+  <style>
+    :root{--bg:#0f172a;--card:#0b1220;--muted:#94a3b8;--accent:#06b6d4;--glass:rgba(255,255,255,0.03)}
+    *{box-sizing:border-box;font-family:Inter,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+    body{margin:0;background:linear-gradient(180deg,#071032 0%,#041021 100%);color:#e6eef6;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px}
+    .card{width:980px;max-width:100%;background:var(--card);border-radius:12px;padding:20px;box-shadow:0 10px 30px rgba(2,6,23,0.7)}
+    h1{margin:0 0 6px;font-size:20px}
+    p.lead{margin:0 0 16px;color:var(--muted);font-size:13px}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:18px}
+    .matrix{background:var(--glass);padding:12px;border-radius:8px;margin-bottom:12px}
+    table{border-collapse:collapse;width:100%}
+    td,th{padding:6px}
+    input[type=number]{width:100px;padding:6px;border-radius:6px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    .controls{background:var(--glass);padding:12px;border-radius:8px}
+    button{padding:10px 12px;border-radius:8px;border:0;background:var(--accent);color:#022;cursor:pointer;margin-right:8px}
+    button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    .result{margin-top:12px;background:rgba(255,255,255,0.02);padding:12px;border-radius:8px;font-family:monospace;font-size:13px;white-space:pre-wrap}
+    label{display:block;margin-bottom:6px;color:var(--muted);font-size:13px}
+    .method{display:flex;gap:8px;flex-wrap:wrap}
+    .small{font-size:12px;color:var(--muted)}
+    footer{margin-top:14px;color:var(--muted);font-size:12px}
+    #plot{height:400px;width:100%;margin-top:12px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Resolutor de sistema 3×3 — Jacobi, Gauss‑Seidel y LU</h1>
+    <p class="lead">Ingresa la matriz de coeficientes A y el vector b. Selecciona método y pulsa <strong>Calcular</strong>.</p>
+
+    <div class="grid">
+      <div>
+        <div class="matrix">
+          <label>Matriz A (coeficientes)</label>
+          <table>
+            <tbody>
+              <tr>
+                <td><input id="a11" type="number" step="any" value="52"></td>
+                <td><input id="a21" type="number" step="any" value="30"></td>
+                <td><input id="a31" type="number" step="any" value="18"></td>
+              </tr>
+              <tr>
+                <td><input id="a12" type="number" step="any" value="20"></td>
+                <td><input id="a22" type="number" step="any" value="50"></td>
+                <td><input id="a32" type="number" step="any" value="30"></td>
+              </tr>
+              <tr>
+                <td><input id="a13" type="number" step="any" value="25"></td>
+                <td><input id="a23" type="number" step="any" value="20"></td>
+                <td><input id="a33" type="number" step="any" value="55"></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <label style="margin-top:10px">Vector b (resultados)</label>
+          <table>
+            <tbody>
+              <tr><td><input id="b1" type="number" step="any" value="4800"></td></tr>
+              <tr><td><input id="b2" type="number" step="any" value="5810"></td></tr>
+              <tr><td><input id="b3" type="number" step="any" value="5690"></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="controls">
+          <label>Parámetros</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <div>
+              <label class="small">Tolerancia</label>
+              <input id="tol" type="number" step="any" value="1e-8">
+            </div>
+            <div>
+              <label class="small">Máx iteraciones</label>
+              <input id="maxit" type="number" value="1000">
+            </div>
+            <div style="margin-left:8px">
+              <label class="small">Inicial (iterativos)</label>
+              <input id="x0" type="text" value="0,0,0" title="Separados por comas">
+            </div>
+          </div>
+
+          <div style="margin-top:10px">
+            <label class="small">Método</label>
+            <div class="method">
+              <label><input type="checkbox" id="doJacobi" checked> Jacobi</label>
+              <label><input type="checkbox" id="doGS" checked> Gauss‑Seidel</label>
+              <label><input type="checkbox" id="doLU" checked> LU (Doolittle)</label>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <button id="compute">Calcular</button>
+            <button class="secondary" id="reset">Restaurar ejemplo</button>
+            <button class="secondary" id="download">Descargar .html</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="matrix">
+          <label>Resultados resumidos</label>
+          <div id="output" class="result">Aquí aparecerán los resultados.</div>
+        </div>
+
+        <div class="matrix">
+          <label>Gráfico 3D de planos</label>
+          <div id="plot"></div>
+        </div>
+
+        <div class="matrix">
+          <label>Solución detallada</label>
+          <div id="solutionDetails" class="result">Aquí aparecerán los detalles de cada método.</div>
+        </div>
+
+        <footer>Hecho: Jacobi, Gauss‑Seidel y LU. Puedes descargar este archivo con los datos actuales.</footer>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- Utilidades ---
+    function tolOK(v,tol){return Math.abs(v) <= tol}
+    function vecNormInf(v){return Math.max(...v.map(x=>Math.abs(x)))}
+    function getMatrix(){
+      const A=[[+document.getElementById('a11').value,+document.getElementById('a21').value,+document.getElementById('a31').value],
+               [+document.getElementById('a12').value,+document.getElementById('a22').value,+document.getElementById('a32').value],
+               [+document.getElementById('a13').value,+document.getElementById('a23').value,+document.getElementById('a33').value]];
+      const b=[+document.getElementById('b1').value,+document.getElementById('b2').value,+document.getElementById('b3').value];
+      return {A,b};
+    }
+
+    // --- Métodos ---
+    function jacobi(A,b,x0,tol,maxit){
+      const n=3; let x = x0.slice(), xnew = [0,0,0];
+      const history=[];
+      for(let k=0;k<maxit;k++){
+        for(let i=0;i<n;i++){
+          let s=0; for(let j=0;j<n;j++) if(j!==i) s+=A[i][j]*x[j];
+          xnew[i]=(b[i]-s)/A[i][i];
+        }
+        const err = vecNormInf(xnew.map((v,i)=>v-x[i]));
+        history.push({iter:k+1,x:[...xnew],err});
+        if(err<=tol) return {x:xnew,iter:k+1,history};
+        x = xnew.slice();
+      }
+      return {x:x,iter:maxit,history,converged:false};
+    }
+
+    function gaussSeidel(A,b,x0,tol,maxit){
+      const n=3; let x = x0.slice(); const history=[];
+      for(let k=0;k<maxit;k++){
+        let xold = x.slice();
+        for(let i=0;i<n;i++){
+          let s=0; for(let j=0;j<n;j++) if(j!==i) s+=A[i][j]*x[j];
+          x[i]=(b[i]-s)/A[i][i];
+        }
+        const err = vecNormInf(x.map((v,i)=>v-xold[i]));
+        history.push({iter:k+1,x:[...x],err});
+        if(err<=tol) return {x:[...x],iter:k+1,history};
+      }
+      return {x:[...x],iter:maxit,history,converged:false};
+    }
+
+    function luDecompose(A){
+      const n=3; const LU = A.map(r=>r.slice()); const P = [0,1,2];
+      for(let k=0;k<n;k++){
+        let piv=k; let maxv=Math.abs(LU[k][k]);
+        for(let i=k+1;i<n;i++){if(Math.abs(LU[i][k])>maxv){maxv=Math.abs(LU[i][k]);piv=i;}}
+        if(piv!==k){ [LU[k],LU[piv]]=[LU[piv],LU[k]]; [P[k],P[piv]]=[P[piv],P[k]]; }
+        if(Math.abs(LU[k][k])<1e-14) throw new Error('Pivote nulo');
+        for(let i=k+1;i<n;i++){
+          LU[i][k]/=LU[k][k];
+          for(let j=k+1;j<n;j++) LU[i][j]-=LU[i][k]*LU[k][j];
+        }
+      }
+      const L=Array.from({length:n},()=>Array(n).fill(0));
+      const U=Array.from({length:n},()=>Array(n).fill(0));
+      for(let i=0;i<n;i++){
+        for(let j=0;j<n;j++){
+          if(i>j)L[i][j]=LU[i][j];else if(i===j)L[i][j]=1;
+          if(i<=j)U[i][j]=LU[i][j];
+        }
+      }
+      return {L,U,P};
+    }
+    function applyPermutation(P,b){ const n=b.length; const bp=Array(n); for(let i=0;i<n;i++) bp[i]=b[P[i]]; return bp; }
+    function forwardSub(L,b){ const n=L.length; const y=Array(n).fill(0); for(let i=0;i<n;i++){ let s=0; for(let j=0;j<i;j++) s+=L[i][j]*y[j]; y[i]=b[i]-s; } return y; }
+    function backSub(U,y){ const n=U.length; const x=Array(n).fill(0); for(let i=n-1;i>=0;i--){ let s=0; for(let j=i+1;j<n;j++) s+=U[i][j]*x[j]; x[i]=(y[i]-s)/U[i][i]; } return x; }
+    function solveLU(A,b){ const {L,U,P}=luDecompose(A.map(r=>r.slice())); const bp=applyPermutation(P,b); const y=forwardSub(L,bp); const x=backSub(U,y); return {x,L,U,P}; }
+    function matVec(A,x){ return A.map(r=>r.reduce((s,v,i)=>s+v*x[i],0)); }
+
+    // --- Graficar planos ---
+    function plotPlanes(A,b,solution){
+      const [a1,a2,a3] = A[0], [b1,b2,b3] = A[1], [c1,c2,c3] = A[2];
+      const d=b;
+      const xx=numeric.linspace(0,10000,20);
+      const yy=numeric.linspace(0,10000,20);
+      const X=[],Y=[],Z1=[],Z2=[],Z3=[];
+      for(let i=0;i<xx.length;i++){
+        X[i]=[]; Y[i]=[]; Z1[i]=[]; Z2[i]=[]; Z3[i]=[];
+        for(let j=0;j<yy.length;j++){
+          X[i][j]=xx[i]; Y[i][j]=yy[j];
+          Z1[i][j]=(d[0]-a1*X[i][j]-a2*Y[i][j])/a3;
+          Z2[i][j]=(d[1]-b1*X[i][j]-b2*Y[i][j])/b3;
+          Z3[i][j]=(d[2]-c1*X[i][j]-c2*Y[i][j])/c3;
+        }
+      }
+      const data=[
+        {x:X.flat(),y:Y.flat(),z:Z1.flat(),type:'mesh3d',opacity:0.5,color:'red',name:'Plano 1'},
+        {x:X.flat(),y:Y.flat(),z:Z2.flat(),type:'mesh3d',opacity:0.5,color:'green',name:'Plano 2'},
+        {x:X.flat(),y:Y.flat(),z:Z3.flat(),type:'mesh3d',opacity:0.5,color:'blue',name:'Plano 3'}
+      ];
+      if(solution){
+        data.push({
+          x:[solution[0]], y:[solution[1]], z:[solution[2]],
+          mode:'markers+text', type:'scatter3d',
+          marker:{color:'red',size:5},
+          text:[`x≈${solution[0].toFixed(2)}, y≈${solution[1].toFixed(2)}, z≈${solution[2].toFixed(2)}`],
+          textposition:'top center', name:'Solución'
+        });
+      }
+      Plotly.newPlot('plot',data,{margin:{l:0,r:0,b:0,t:0}});
+    }
+
+    // --- UI ---
+    document.getElementById('compute').addEventListener('click',()=>{
+      const {A,b} = getMatrix();
+      const tol=parseFloat(document.getElementById('tol').value)||1e-8;
+      const maxit=parseInt(document.getElementById('maxit').value)||1000;
+      const x0raw=document.getElementById('x0').value.split(',').map(s=>parseFloat(s.trim())||0);
+      const x0=[x0raw[0]||0,x0raw[1]||0,x0raw[2]||0];
+      const doJac=document.getElementById('doJacobi').checked;
+      const doGS=document.getElementById('doGS').checked;
+      const doLU=document.getElementById('doLU').checked;
+
+      let out='',details='',solutionPoint=null;
+
+      try{
+        if(doLU){
+          const {x,L,U,P}=solveLU(A,b); solutionPoint=x;
+          const Ax=matVec(A,x); const resid=Ax.map((v,i)=>v-b[i]);
+          out+='<b>LU (Doolittle con pivoteo)</b>\n';
+          out+=`x ≈ [${x.map(v=>v.toFixed(9)).join(', ')}]\n`;
+          out+=`Residuo (Ax-b) ≈ [${resid.map(v=>v.toExponential(3)).join(', ')}]\n\n`;
+          details+=`<b>LU:</b><br>Vector solución: [${x.map(v=>v.toFixed(9)).join(', ')}]<br>`;
+          details+=`Residuo: [${resid.map(v=>v.toExponential(3)).join(', ')}]<br>`;
+          details+=`Factores L y U:<br>L=<pre>${L.map(r=>'['+r.map(v=>v.toFixed(4)).join(',')+']').join('\n')}</pre>`;
+          details+=`U=<pre>${U.map(r=>'['+r.map(v=>v.toFixed(4)).join(',')+']').join('\n')}</pre><br>`;
+        }
+
+        if(doJac){
+          const sol=jacobi(A,b,x0,tol,maxit);
+          const Ax=matVec(A,sol.x); const resid=Ax.map((v,i)=>v-b[i]);
+          out+='<b>Jacobi</b>\n';
+          out+=`x ≈ [${sol.x.map(v=>v.toFixed(9)).join(', ')}] (iter: ${sol.iter})\n`;
+          out+=`Último error infinito ≈ ${sol.history.length?sol.history[sol.history.length-1].err.toExponential(3):'--'}\n`;
+          out+=`Residuo ≈ [${resid.map(v=>v.toExponential(3)).join(', ')}]\n\n`;
+          details+=`<b>Jacobi:</b><br>Vector solución: [${sol.x.map(v=>v.toFixed(9)).join(', ')}]<br>`;
+          details+=`Último error infinito: ${sol.history.length?sol.history[sol.history.length-1].err.toExponential(3):'--'}<br>`;
+          details+=`Residuo: [${resid.map(v=>v.toExponential(3)).join(', ')}]<br><br>`;
+        }
+
+        if(doGS){
+          const sol=gaussSeidel(A,b,x0,tol,maxit);
+          const Ax=matVec(A,sol.x); const resid=Ax.map((v,i)=>v-b[i]);
+          out+='<b>Gauss‑Seidel</b>\n';
+          out+=`x ≈ [${sol.x.map(v=>v.toFixed(9)).join(', ')}] (iter: ${sol.iter})\n`;
+          out+=`Último error infinito ≈ ${sol.history.length?sol.history[sol.history.length-1].err.toExponential(3):'--'}\n`;
+          out+=`Residuo ≈ [${resid.map(v=>v.toExponential(3)).join(', ')}]\n\n`;
+          details+=`<b>Gauss‑Seidel:</b><br>Vector solución: [${sol.x.map(v=>v.toFixed(9)).join(', ')}]<br>`;
+          details+=`Último error infinito: ${sol.history.length?sol.history[sol.history.length-1].err.toExponential(3):'--'}<br>`;
+          details+=`Residuo: [${resid.map(v=>v.toExponential(3)).join(', ')}]<br><br>`;
+        }
+
+        document.getElementById('output').innerHTML='<pre>'+out+'</pre>';
+        document.getElementById('solutionDetails').innerHTML=details;
+        plotPlanes(A,b,solutionPoint);
+
+      }catch(err){
+        document.getElementById('output').innerHTML='<pre style="color:#ffb4b4">Error: '+err.message+'</pre>';
+        document.getElementById('solutionDetails').innerHTML='';
+      }
+    });
+
+    // Restaurar ejemplo
+    document.getElementById('reset').addEventListener('click',()=>{
+      document.getElementById('a11').value=52;document.getElementById('a12').value=20;document.getElementById('a13').value=25;
+      document.getElementById('a21').value=30;document.getElementById('a22').value=50;document.getElementById('a23').value=20;
+      document.getElementById('a31').value=18;document.getElementById('a32').value=30;document.getElementById('a33').value=55;
+      document.getElementById('b1').value=4800;document.getElementById('b2').value=5810;document.getElementById('b3').value=5690;
+      document.getElementById('tol').value='1e-8';document.getElementById('maxit').value=1000;document.getElementById('x0').value='0,0,0';
+      document.getElementById('output').innerHTML='Aquí aparecerán los resultados.';
+      document.getElementById('solutionDetails').innerHTML='Aquí aparecerán los detalles de cada método.';
+      document.getElementById('plot').innerHTML='';
+    });
+
+    // Descargar HTML
+    document.getElementById('download').addEventListener('click',()=>{
+      const doc='<!doctype html>\n'+document.documentElement.outerHTML;
+      const blob=new Blob([doc],{type:'text/html'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a'); a.href=url; a.download='solver_3x3.html'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
